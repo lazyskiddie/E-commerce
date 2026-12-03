@@ -1,6 +1,5 @@
-package com.E_com.E_commerce.Order;
+package com.ecom.OrderService.Models;
 
-import com.E_com.E_commerce.User.User;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -22,9 +21,7 @@ public class Order {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    private String userId;
     private BigDecimal totalAmount;
 
     @Enumerated(EnumType.STRING)
