@@ -23,11 +23,16 @@ public class RedisConfig {
 
     @Bean
     public CacheManager cacheManager(RedisConnectionFactory factory) {
+        // SECURITY: the old validator allowed ANY class (allowIfSubType(Object.class)), which lets an attacker
+        // who can write to Redis make the app instantiate arbitrary classes. Only our DTOs + basic JDK types now.
         ObjectMapper mapper = JsonMapper.builder()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .activateDefaultTyping(
                         BasicPolymorphicTypeValidator.builder()
-                                .allowIfSubType(Object.class)
+                                .allowIfSubType("com.ecom.ProductService.dto.")
+                                .allowIfSubType("java.util.")
+                                .allowIfSubType("java.math.")
+                                .allowIfSubType("java.time.")
                                 .build(),
                         tools.jackson.databind.DefaultTyping.NON_FINAL
                 )
@@ -38,19 +43,9 @@ public class RedisConfig {
         RedisCacheConfiguration config = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofMinutes(10))
                 .disableCachingNullValues()
-                .serializeKeysWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(
-                                new StringRedisSerializer()
-                        )
-                )
-                .serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(
-                                serializer
-                        )
-                );
+                .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(serializer));
 
-        return RedisCacheManager.builder(factory)
-                .cacheDefaults(config)
-                .build();
+        return RedisCacheManager.builder(factory).cacheDefaults(config).build();
     }
 }
