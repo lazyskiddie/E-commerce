@@ -17,17 +17,15 @@ public class OrderStatusConsumer {
 
     private final CartService cartService;
 
-    /**
-      Empty the cart only once the order is CONFIRMED (stock reserved).
-      If the order is CANCELLED the customer keeps the cart and can try again.
-      Idempotent: clearing an already empty cart is harmless, so redelivery is fine.
-     */
+    // Remove the ordered items from the cart only once the order is CONFIRMED (stock reserved).
+    // If the order is CANCELLED the customer keeps the cart and can try again.
+    // Idempotent: processed_orders remembers which orders were already applied, so redelivery is harmless.
     @KafkaListener(topics = ORDER_STATUS_TOPIC)
     public void onOrderStatus(String payload) {
         OrderStatusEvent event = EventJson.fromJson(payload, OrderStatusEvent.class);
         if ("CONFIRMED".equals(event.status())) {
-            cartService.clearCart(event.userId());
-            log.info("Cart cleared for user {} after order {} was confirmed", event.userId(), event.orderId());
+            cartService.applyConfirmedOrder(event);
+            log.info("Ordered items removed from the cart of user {} (order {})", event.userId(), event.orderId());
         }
     }
 }
