@@ -3,6 +3,7 @@ package com.ecom.CartService.Controllers;
 import com.ecom.CartService.Models.Cart;
 import com.ecom.CartService.dto.CartItemRequest;
 import com.ecom.CartService.Services.CartService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +19,7 @@ public class CartController {
     private CartService cartService;
 
     @PostMapping
-    public ResponseEntity<String> addToCart(@RequestHeader("X-User-ID") String userId, @RequestBody CartItemRequest request) {
+    public ResponseEntity<String> addToCart(@RequestHeader("X-User-ID") String userId, @Valid @RequestBody CartItemRequest request) {
         if(!cartService.addToCart(userId, request)){
             return ResponseEntity.badRequest().body("Something went Wrong!!");
         }
@@ -26,8 +27,8 @@ public class CartController {
     }
 
     @DeleteMapping("/item/{productId}")
-    public ResponseEntity<Void> removeFromCart(@RequestHeader("X-User-ID") String userId, @PathVariable Long productId){
-        boolean deleted = cartService.deleteItemsFromCart(userId, productId);
+    public ResponseEntity<Void> removeFromCart(@RequestHeader("X-User-ID") String userId, @PathVariable String productId) {
+        boolean deleted = cartService.deleteItemFromCart(userId, productId);
         return deleted ? ResponseEntity.ok().build() : ResponseEntity.notFound().build();
     }
 

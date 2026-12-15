@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @Entity
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "Address_for_user")
+@Table(name = "user_address")
 public class Address {
 
     @Id
