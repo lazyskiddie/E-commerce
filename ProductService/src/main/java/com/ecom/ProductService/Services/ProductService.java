@@ -4,86 +4,109 @@ import com.ecom.ProductService.Models.Product;
 import com.ecom.ProductService.Repositories.ProductRepository;
 import com.ecom.ProductService.dto.ProductRequest;
 import com.ecom.ProductService.dto.ProductResponse;
-import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.ecom.ProductService.exception.InsufficientStockException;
+import com.ecom.ProductService.exception.ProductNotFoundException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class ProductService {
 
-    @Autowired
-    private ProductRepository productRepository;
+    private final ProductRepository productRepository;
 
+    // a new product changes the list pages, so drop all cached pages
+    @CacheEvict(value = "productPages", allEntries = true)
     public ProductResponse createProduct(ProductRequest productRequest) {
         Product product = new Product();
         updateProductFromRequest(product, productRequest);
-        Product savedProduct = productRepository.save(product);
-        return mapToProductResponse(savedProduct);
+        product.setBlockQuantity(productRequest.getBlockQuantity()); // initial stock only; later changes go through adjustStock
+        return mapToProductResponse(productRepository.save(product));
     }
 
-    @CachePut(value = "products", key = "#id")
+    // Evict (not @CachePut): the old code put a single product into the same cache the list used -> type clash
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#id"),
+            @CacheEvict(value = "productPages", allEntries = true)
+    })
     public ProductResponse updateProduct(Long id, ProductRequest productRequest) {
-        return productRepository.findById(id).map(existingProduct -> {
-            updateProductFromRequest(existingProduct, productRequest);
-            Product savedProduct = productRepository.save(existingProduct);
-            return mapToProductResponse(savedProduct);
-        }).orElseThrow(() -> new RuntimeException("Product not found!!"));
+        Product product = productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        updateProductFromRequest(product, productRequest);
+        return mapToProductResponse(productRepository.save(product));
     }
 
-    @Cacheable(value = "products", key = "#id")
-    public List<ProductResponse> getAllProducts(Integer page, Integer size){
-        Pageable pageable = PageRequest.of(page, size);
-        return productRepository.findAll(pageable)
+    @Cacheable(value = "product", key = "#id")
+    public ProductResponse getProduct(Long id) {
+        return productRepository.findById(id)
+                .map(this::mapToProductResponse)
+                .orElseThrow(() -> new ProductNotFoundException(id));
+    }
+
+    // old key was "#id" but this method has no "id" parameter -> every call failed with a null cache key
+    @Cacheable(value = "productPages", key = "#page + '-' + #size")
+    public List<ProductResponse> getAllProducts(Integer page, Integer size) {
+        return productRepository.findByActiveTrue(PageRequest.of(page, size))
                 .getContent()
                 .stream()
                 .map(this::mapToProductResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
-    @CacheEvict(value = "products", key = "#id")
-    public boolean deleteProduct(Long id) {
-        return productRepository.findById(id)
-                .map(product ->{
-                    product.setActive(false);
-                    productRepository.save(product);
-                    return true;
-                    }).orElseThrow(() -> new RuntimeException("product not found"));
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#id"),
+            @CacheEvict(value = "productPages", allEntries = true)
+    })
+    public void deleteProduct(Long id) {
+        Product product = productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        product.setActive(false); // soft delete
+        productRepository.save(product);
     }
 
-    public @Nullable List<ProductResponse> searchProducts(String keyword) {
-        return productRepository.searchProducts(keyword)
-                .stream()
-                .map(this::mapToProductResponse)
-                .collect(Collectors.toList());
+    // Atomic +/- stock change (see ProductRepository.adjustStock). Cache is evicted after the DB commit.
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#id"),
+            @CacheEvict(value = "productPages", allEntries = true)
+    })
+    public ProductResponse adjustStock(Long id, int delta) {
+        if (productRepository.adjustStock(id, delta) == 0) {
+            productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+            throw new InsufficientStockException("Stock of product " + id + " cannot go below zero (delta " + delta + ")");
+        }
+        return mapToProductResponse(productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id)));
     }
 
-    private void updateProductFromRequest(Product product, ProductRequest productRequest) {
-        product.setName(productRequest.getName());
-        product.setImageurl(productRequest.getImageurl());
-        product.setCategory(productRequest.getCategory());
-        product.setPrice(productRequest.getPrice());
-        product.setDescription(productRequest.getDescription());
-        product.setBlockQuantity(productRequest.getBlockQuantity());
+    @Transactional(readOnly = true)
+    public List<ProductResponse> searchProducts(String keyword) {
+        return productRepository.searchProducts(keyword).stream().map(this::mapToProductResponse).toList();
     }
 
-    private ProductResponse mapToProductResponse(Product saveProduct) {
+    private void updateProductFromRequest(Product product, ProductRequest r) {
+        product.setName(r.getName());
+        product.setImageurl(r.getImageurl());
+        product.setCategory(r.getCategory());
+        product.setPrice(r.getPrice());
+        product.setDescription(r.getDescription());
+        // blockQuantity is deliberately NOT copied here: a PUT carrying an old stock number used to overwrite
+        // reservations made in between. Stock changes only via adjustStock() / InventoryService.
+    }
+
+    private ProductResponse mapToProductResponse(Product p) {
         ProductResponse response = new ProductResponse();
-        response.setId(saveProduct.getId());
-        response.setName(saveProduct.getName());
-        response.setPrice(saveProduct.getPrice());
-        response.setDescription(saveProduct.getDescription());
-        response.setCategory(saveProduct.getCategory());
-        response.setBlockQuantity(saveProduct.getBlockQuantity());
-        response.setImageurl(saveProduct.getImageurl());
-        response.setActive(saveProduct.getActive());
+        response.setId(p.getId());
+        response.setName(p.getName());
+        response.setPrice(p.getPrice());
+        response.setDescription(p.getDescription());
+        response.setCategory(p.getCategory());
+        response.setBlockQuantity(p.getBlockQuantity());
+        response.setImageurl(p.getImageurl());
+        response.setActive(p.getActive());
         return response;
     }
 }

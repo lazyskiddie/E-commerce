@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(name = "cart", uniqueConstraints = @UniqueConstraint(name = "uk_cart_user_product", columnNames = {"user_id", "product_id"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -20,7 +21,10 @@ public class Cart {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // one row per (user, product): enforced by the database, so concurrent adds can no longer create duplicates
+    @Column(name = "user_id", nullable = false)
     private String userId;
+    @Column(name = "product_id", nullable = false)
     private String productId;
 
     private Integer quantity;
