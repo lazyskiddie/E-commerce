@@ -1,4 +1,4 @@
 package com.ecom.AgentService.api;
 
-public record ChatResponse() {
+public record ChatResponse(String answer, String conversationId) {
 }
