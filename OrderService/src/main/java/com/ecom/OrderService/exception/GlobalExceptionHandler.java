@@ -17,4 +17,9 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "Cart service is unavailable, please try again"));
     }
+
+    @ExceptionHandler(InvalidOrderRequestException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalid(InvalidOrderRequestException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
 }
