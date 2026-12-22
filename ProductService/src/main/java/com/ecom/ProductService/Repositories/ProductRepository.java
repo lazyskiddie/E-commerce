@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -27,4 +28,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("UPDATE Product p SET p.blockQuantity = p.blockQuantity - :qty "
             + "WHERE p.id = :id AND p.active = true AND p.blockQuantity >= :qty")
     int decrementStock(@Param("id") Long id, @Param("qty") int qty);
+
+    // Atomic relative change (+/-). Never lets stock go below zero and never overwrites a concurrent reservation,
+    // unlike the old PUT which wrote an absolute number read earlier. Commits when this method returns
+    // (so the cache eviction on the service method runs after the commit).
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Product p SET p.blockQuantity = p.blockQuantity + :delta "
+            + "WHERE p.id = :id AND p.blockQuantity + :delta >= 0")
+    int adjustStock(@Param("id") Long id, @Param("delta") int delta);
 }
