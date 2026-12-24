@@ -1,6 +1,7 @@
 package com.ecom.OrderService.Kafka;
 
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
@@ -25,6 +26,6 @@ public class KafkaConfig {
     // retry 3 times, then park the message in "<topic>.DLT"
     @Bean
     public DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> template) {
-        return new DefaultErrorHandler(new DeadLetterPublishingRecoverer(template), new FixedBackOff(1000L, 3L));
+        return new DefaultErrorHandler(new DeadLetterPublishingRecoverer(template, (record, ex) -> new TopicPartition(record.topic() + ".DLT", -1)), new FixedBackOff(1000L, 3L));
     }
 }
