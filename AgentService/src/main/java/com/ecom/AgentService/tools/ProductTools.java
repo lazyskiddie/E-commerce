@@ -103,4 +103,21 @@ public class ProductTools {
             return unavailable(e);
         }
     }
+
+    private List<ProductInfo> toInfos(List<ProductView> products) {
+        return products.stream().map(this::toInfo).toList();
+    }
+
+    private ProductInfo toInfo(ProductView p) {
+        StockStatus status = StockClassifier.classify(p.active(), p.blockQuantity(), lowStockThreshold);
+        int quantity = p.blockQuantity() == null ? 0 : Math.max(0, p.blockQuantity());
+        return new ProductInfo(p.id(), p.name(), p.category(), p.price(), quantity,
+                status.name(), StockClassifier.isPurchasable(status));
+    }
+
+    private ToolError unavailable(CatalogUnavailableException e) {
+        log.warn("catalogue unavailable: {}", e.getMessage());
+        // no URL, no stack trace: this text goes to the model and possibly to the customer
+        return new ToolError("The product catalogue is temporarily unavailable, please try again shortly");
+    }
 }
