@@ -90,4 +90,17 @@ public class ProductTools {
             return unavailable(e);
         }
     }
+
+    @Tool(description = "Whole-catalogue numbers: how many products are in stock, low on stock, out of stock or "
+            + "inactive, and the total units in stock. Use it for any 'how many' question about the catalogue. "
+            + "Never add up lists yourself.")
+    public Object getInventorySummary() {
+        log.info("tool getInventorySummary");
+        try {
+            InventorySummaryView s = catalog.summary(lowStockThreshold);
+            return s;
+        } catch (CatalogUnavailableException e) {
+            return unavailable(e);
+        }
+    }
 }
