@@ -55,4 +55,20 @@ public class ProductTools {
             return unavailable(e);
         }
     }
+
+    @Tool(description = "Get one product by its numeric id: exact quantity in stock and status. "
+            + "Use it when the customer gives a product id or after searchProducts returned an id.")
+    public Object getProductById(@ToolParam(description = "Numeric product id") Long productId) {
+        log.info("tool getProductById id={}", productId);
+        if (productId == null || productId <= 0) {
+            return new ToolError("productId must be a positive number");
+        }
+        try {
+            return catalog.findById(productId)
+                    .<Object>map(this::toInfo)
+                    .orElseGet(() -> new ToolError("No product with id " + productId));
+        } catch (CatalogUnavailableException e) {
+            return unavailable(e);
+        }
+    }
 }
