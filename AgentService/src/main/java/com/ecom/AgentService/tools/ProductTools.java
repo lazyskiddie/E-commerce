@@ -71,4 +71,23 @@ public class ProductTools {
             return unavailable(e);
         }
     }
+
+    @Tool(description = "List products by availability status. status must be one of: "
+            + "AVAILABLE (can be bought now), LOW_STOCK (few units left), OUT_OF_STOCK, INACTIVE (no longer sold). "
+            + "Returns at most 'limit' products. For HOW MANY products are in a status, use getInventorySummary instead.")
+    public Object listProductsByStatus(
+            @ToolParam(description = "AVAILABLE, LOW_STOCK, OUT_OF_STOCK or INACTIVE") String status,
+            @ToolParam(description = "Maximum number of products to return, 1 to 20", required = false) Integer limit) {
+        log.info("tool listProductsByStatus status={} limit={}", status, limit);
+        String wanted = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!STATUSES.contains(wanted)) {
+            return new ToolError("status must be one of " + STATUSES);
+        }
+        int size = limit == null ? 10 : Math.max(1, Math.min(limit, 20));
+        try {
+            return toInfos(catalog.byAvailability(wanted, lowStockThreshold, size));
+        } catch (CatalogUnavailableException e) {
+            return unavailable(e);
+        }
+    }
 }
