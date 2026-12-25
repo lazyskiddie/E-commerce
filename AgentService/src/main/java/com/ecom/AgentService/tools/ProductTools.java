@@ -1,0 +1,58 @@
+package com.ecom.AgentService.tools;
+
+import com.ecom.AgentService.catalog.CatalogUnavailableException;
+import com.ecom.AgentService.catalog.InventorySummaryView;
+import com.ecom.AgentService.catalog.ProductCatalogClient;
+import com.ecom.AgentService.catalog.ProductView;
+import com.ecom.AgentService.catalog.StockClassifier;
+import com.ecom.AgentService.catalog.StockStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+// The only things the AI agent can do. All four are READ-ONLY: there is no tool that creates an order, changes
+// stock or edits a product, so even a successful prompt injection cannot change data.
+// Arguments come from the model, so they are validated here before anything is sent to ProductService.
+@Component
+public class ProductTools {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductTools.class);
+    private static final Set<String> STATUSES = Set.of("AVAILABLE", "LOW_STOCK", "OUT_OF_STOCK", "INACTIVE");
+    private static final int MAX_KEYWORD_LENGTH = 100;
+
+    private final ProductCatalogClient catalog;
+    private final int lowStockThreshold;
+
+    public ProductTools(ProductCatalogClient catalog,
+                        @Value("${agent.low-stock-threshold:5}") int lowStockThreshold) {
+        this.catalog = catalog;
+        this.lowStockThreshold = lowStockThreshold;
+    }
+
+    @Tool(description = "Search products by name, category or description keyword (e.g. 'headphones'). "
+            + "Finds products even when they are out of stock or no longer sold; each result has its quantity "
+            + "and status. Use this first when the customer names a product or a kind of product.")
+    public Object searchProducts(
+            @ToolParam(description = "A single product name or category keyword, e.g. 'laptop'") String keyword) {
+        log.info("tool searchProducts keyword='{}'", keyword);
+        if (keyword == null || keyword.isBlank()) {
+            return new ToolError("keyword must not be empty");
+        }
+        String clean = keyword.trim();
+        if (clean.length() > MAX_KEYWORD_LENGTH) {
+            return new ToolError("keyword is too long (max " + MAX_KEYWORD_LENGTH + " characters)");
+        }
+        try {
+            return toInfos(catalog.lookup(clean, 10));
+        } catch (CatalogUnavailableException e) {
+            return unavailable(e);
+        }
+    }
+}
