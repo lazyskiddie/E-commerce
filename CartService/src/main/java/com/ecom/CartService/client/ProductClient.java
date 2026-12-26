@@ -1,5 +1,6 @@
 package com.ecom.CartService.client;
 
+import com.ecom.CartService.exception.CartException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 

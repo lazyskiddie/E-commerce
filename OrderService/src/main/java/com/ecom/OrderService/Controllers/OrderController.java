@@ -14,10 +14,16 @@ public class OrderController {
     @Autowired
     private OrderService orderService;
 
+    // Optional header "Idempotency-Key": sending the same key again returns the same order (200) instead of
+    // creating another one. Without the header the cart contents act as the key.
     @PostMapping
-    public ResponseEntity<OrderResponse> createOrder(@RequestHeader("X-User-ID") String userId) {
-        return orderService.createOrder(userId)
-                .map(order -> new ResponseEntity<>(order, HttpStatus.CREATED))
+    public ResponseEntity<OrderResponse> createOrder(
+            @RequestHeader("X-User-ID") String userId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return orderService.createOrder(userId, idempotencyKey)
+                .map(result -> ResponseEntity
+                        .status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                        .body(result.order()))
                 .orElseGet(() -> ResponseEntity.badRequest().build());
     }
 }
