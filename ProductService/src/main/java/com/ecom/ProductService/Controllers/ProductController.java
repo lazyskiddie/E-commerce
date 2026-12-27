@@ -3,6 +3,7 @@ package com.ecom.ProductService.Controllers;
 import com.ecom.ProductService.Services.ProductService;
 import com.ecom.ProductService.dto.ProductRequest;
 import com.ecom.ProductService.dto.ProductResponse;
+import com.ecom.ProductService.dto.StockAdjustRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,13 @@ public class ProductController {
     public ResponseEntity<ProductResponse> updateProduct(@PathVariable Long id,
                                                          @Valid @RequestBody ProductRequest productRequest) {
         return ResponseEntity.ok(productService.updateProduct(id, productRequest));
+    }
+
+    // atomic relative stock change, e.g. {"delta": 25}
+    @PatchMapping("/{id}/stock")
+    public ResponseEntity<ProductResponse> adjustStock(@PathVariable Long id,
+                                                       @Valid @RequestBody StockAdjustRequest request) {
+        return ResponseEntity.ok(productService.adjustStock(id, request.getDelta()));
     }
 
     @GetMapping

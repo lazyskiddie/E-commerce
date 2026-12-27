@@ -4,6 +4,7 @@ import com.ecom.ProductService.Models.Product;
 import com.ecom.ProductService.Repositories.ProductRepository;
 import com.ecom.ProductService.dto.ProductRequest;
 import com.ecom.ProductService.dto.ProductResponse;
+import com.ecom.ProductService.exception.InsufficientStockException;
 import com.ecom.ProductService.exception.ProductNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -26,6 +27,7 @@ public class ProductService {
     public ProductResponse createProduct(ProductRequest productRequest) {
         Product product = new Product();
         updateProductFromRequest(product, productRequest);
+        product.setBlockQuantity(productRequest.getBlockQuantity()); // initial stock only; later changes go through adjustStock
         return mapToProductResponse(productRepository.save(product));
     }
 
@@ -67,6 +69,19 @@ public class ProductService {
         productRepository.save(product);
     }
 
+    // Atomic +/- stock change (see ProductRepository.adjustStock). Cache is evicted after the DB commit.
+    @Caching(evict = {
+            @CacheEvict(value = "product", key = "#id"),
+            @CacheEvict(value = "productPages", allEntries = true)
+    })
+    public ProductResponse adjustStock(Long id, int delta) {
+        if (productRepository.adjustStock(id, delta) == 0) {
+            productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+            throw new InsufficientStockException("Stock of product " + id + " cannot go below zero (delta " + delta + ")");
+        }
+        return mapToProductResponse(productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id)));
+    }
+
     @Transactional(readOnly = true)
     public List<ProductResponse> searchProducts(String keyword) {
         return productRepository.searchProducts(keyword).stream().map(this::mapToProductResponse).toList();
@@ -78,7 +93,8 @@ public class ProductService {
         product.setCategory(r.getCategory());
         product.setPrice(r.getPrice());
         product.setDescription(r.getDescription());
-        product.setBlockQuantity(r.getBlockQuantity());
+        // blockQuantity is deliberately NOT copied here: a PUT carrying an old stock number used to overwrite
+        // reservations made in between. Stock changes only via adjustStock() / InventoryService.
     }
 
     private ProductResponse mapToProductResponse(Product p) {
